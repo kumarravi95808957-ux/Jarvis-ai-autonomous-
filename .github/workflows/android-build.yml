@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project ZIP & patch settings.gradle.kts
+      - name: Extract project ZIP & patch Gradle config
         id: extract
         run: |
           ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
@@ -35,7 +35,7 @@ jobs:
           fi
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
 
-          # Fix pluginManagement repository filter so com.google.devtools.ksp resolves
+          # Fix 1: pluginManagement repository filter so com.google.devtools.ksp resolves
           cat > "$PROJECT_DIR/settings.gradle.kts" << 'EOF'
           pluginManagement {
               repositories {
@@ -54,6 +54,11 @@ jobs:
           rootProject.name = "JARVIS-AI"
           include(":app")
           EOF
+
+          # Fix 2: correct Kotlin Android plugin ID
+          if [ -f "$PROJECT_DIR/gradle/libs.versions.toml" ]; then
+            sed -i 's/org\.jetbrains\.kotlin\.plugin\.android/org.jetbrains.kotlin.android/g' "$PROJECT_DIR/gradle/libs.versions.toml"
+          fi
 
           echo "Project directory: $PROJECT_DIR"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
