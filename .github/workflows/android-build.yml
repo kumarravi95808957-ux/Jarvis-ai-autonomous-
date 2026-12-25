@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project ZIP & patch Gradle config
+      - name: Extract project ZIP & apply all fixes
         id: extract
         run: |
           ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
@@ -34,6 +34,7 @@ jobs:
           fi
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
 
+          # Fix 1: settings.gradle.kts repositories for KSP
           cat > "$PROJECT_DIR/settings.gradle.kts" << 'EOF'
           pluginManagement {
               repositories {
@@ -53,9 +54,13 @@ jobs:
           include(":app")
           EOF
 
+          # Fix 2: Kotlin Android plugin ID
           if [ -f "$PROJECT_DIR/gradle/libs.versions.toml" ]; then
             sed -i 's/org\.jetbrains\.kotlin\.plugin\.android/org.jetbrains.kotlin.android/g' "$PROJECT_DIR/gradle/libs.versions.toml"
           fi
+
+          # Fix 3: OutlinedButton positional Modifier -> named modifier parameter
+          find "$PROJECT_DIR/app/src" -name "*.kt" -exec sed -i 's/OutlinedButton(Modifier\./OutlinedButton(modifier = Modifier./g' {} +
 
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
@@ -84,15 +89,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: ${{ steps.extract.outputs.project_dir }}
-        run: |
-          set -o pipefail
-          gradle assembleDebug --no-daemon 2>&1 | tee "$GITHUB_WORKSPACE/build.log" || {
-            echo "### Exact Kotlin Errors" >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            grep -E "^e:" "$GITHUB_WORKSPACE/build.log" \vert{} sed 's\vert{}.*com/jarvis/ai/\vert{}\vert{}' \vert{} sort -u \vert{} head -n 40 >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          }
+        run: gradle assembleDebug --no-daemon
 
       - name: Verify APK exists
         working-directory: ${{ steps.extract.outputs.project_dir }}
